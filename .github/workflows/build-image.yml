@@ -1,0 +1,85 @@
+name: Build image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - pi/**
+      - .github/workflows/build-image.yml
+  # Weekly rebuild to pick up Fedora security updates (dnf upgrade).
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: build-image
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/leocloud-devbox
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compute tag
+        id: tag
+        run: echo "tag=$(date -u +%Y%m%d-%H%M)" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        run: |
+          docker build --pull --platform linux/amd64 \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --label "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --label "org.opencontainers.image.description=Fedora-based dev image with .NET, Python, Java, Node and the Pi coding agent for LeoCloud task pods" \
+            --label "org.opencontainers.image.licenses=MIT" \
+            -t "${IMAGE}:${{ steps.tag.outputs.tag }}" .
+
+      - name: Smoke test
+        run: |
+          ref="${IMAGE}:${{ steps.tag.outputs.tag }}"
+          docker run --rm "$ref" bash -c '
+            set -euo pipefail
+            dotnet --version; python3 --version; uv --version
+            java -version 2>&1 | head -1; mvn -version | head -1
+            node --version; npm --version; pi --version; tmux -V
+            test "$(id -u)" = 10001
+            test "$LANG" = C.UTF-8
+            test -e /usr/share/terminfo/t/tmux-256color
+            grep -q "extended-keys on" /etc/tmux.conf
+            cd /tmp && dotnet new console -o hello >/dev/null && cd hello && dotnet run | grep -q "Hello, World!"
+          '
+          # PID 1 must stay up without a TTY and exit promptly on SIGTERM.
+          docker run -d --name smoke "$ref"
+          sleep 3
+          test "$(docker inspect smoke --format '{{.State.Running}}')" = true
+          start=$(date +%s); docker stop -t 30 smoke; end=$(date +%s)
+          docker rm smoke
+          echo "stop took $((end - start))s"
+          test $((end - start)) -lt 10
+
+      - name: Push
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker tag "${IMAGE}:${{ steps.tag.outputs.tag }}" "${IMAGE}:latest"
+          docker push "${IMAGE}:${{ steps.tag.outputs.tag }}"
+          docker push "${IMAGE}:latest"
+          {
+            echo "### Image pushed"
+            echo
+            echo '```'
+            echo "${IMAGE}:${{ steps.tag.outputs.tag }}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

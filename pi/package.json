@@ -1,0 +1,8 @@
+{
+  "name": "leocloud-devbox-pi",
+  "private": true,
+  "description": "Pinned Pi coding agent for the devbox image; package-lock.json is generated through Socket by scripts/update-pi-lock.",
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.6.1"
+  }
+}

@@ -1,0 +1,7 @@
+# This is a tools-only image. Never send project files, user configuration,
+# credentials, SSH keys, or local state to the public image build context.
+# Only the Dockerfile and the Pi manifest/lockfile are allowed in.
+**
+!Dockerfile
+!pi/package.json
+!pi/package-lock.json

@@ -1,0 +1,65 @@
+# One devbox task = one Deployment with one pod and a temporary /workspace.
+# Placeholders (replaced by sed, see README.md):
+#   __TASK__   task name: lowercase letters, digits and '-', max. 40 characters
+#   __IMAGE__  an immutable image tag, e.g. ghcr.io/haslingerm/leocloud-devbox:20261127-1750
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devbox-__TASK__
+  labels:
+    app.kubernetes.io/name: leocloud-devbox
+    app.kubernetes.io/instance: __TASK__
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: leocloud-devbox
+      app.kubernetes.io/instance: __TASK__
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: leocloud-devbox
+        app.kubernetes.io/instance: __TASK__
+    spec:
+      automountServiceAccountToken: false # Pi and the code it runs get no Kubernetes API access
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 10
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001 # makes mounted volumes writable for the dev user
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: devbox
+          image: __IMAGE__
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - secretRef:
+                name: pi-credentials # provider API key(s), see README.md
+                optional: true
+          resources:
+            requests:
+              cpu: 250m
+              memory: 1Gi
+              ephemeral-storage: 1Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+              # Everything the task writes counts here: /workspace, $HOME, package
+              # caches, build output. Exceeding it evicts the pod and loses the workspace.
+              ephemeral-storage: 4Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: workspace
+              mountPath: /workspace
+      volumes:
+        - name: workspace
+          emptyDir: {}

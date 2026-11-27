@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Pin Pi to a version and regenerate pi/package-lock.json through Socket.
+# --package-lock-only resolves the dependency tree without installing anything or
+# running install scripts on this machine. Review Socket's output before committing.
+#
+# Usage: scripts/update-pi-lock [VERSION]   (default: keep the version in pi/package.json)
+set -euo pipefail
+
+cd "$(dirname "$0")/../pi"
+
+if ! command -v socket >/dev/null; then
+    echo "socket CLI not found; refusing to fall back to plain npm." >&2
+    exit 1
+fi
+
+if [[ $# -ge 1 ]]; then
+    version=$1
+    [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Expected an exact version like 1.6.1" >&2; exit 1; }
+    node -e '
+        const fs = require("fs");
+        const p = JSON.parse(fs.readFileSync("package.json", "utf8"));
+        p.dependencies["@earendil-works/pi-coding-agent"] = process.argv[1];
+        fs.writeFileSync("package.json", JSON.stringify(p, null, 2) + "\n");
+    ' "$version"
+fi
+
+rm -f package-lock.json
+socket npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+echo
+echo "Packages with install scripts (skipped in the image by npm ci --ignore-scripts):"
+node -e '
+    const p = require("./package-lock.json").packages;
+    const s = Object.keys(p).filter(k => p[k].hasInstallScript);
+    console.log(s.length ? s.join("\n") : "(none)");
+'
