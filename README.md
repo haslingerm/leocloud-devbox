@@ -47,7 +47,7 @@ the Dockerfile and the Pi lockfile to the build.
 
 ### Tags
 
-Each build is pushed as an immutable timestamp tag, e.g. `ghcr.io/haslingerm/leocloud-devbox:20261127-1750`,
+Each build is pushed as an immutable timestamp tag, e.g. `ghcr.io/haslingerm/leocloud-devbox:20261127-1654`,
 and as `latest`. Always deploy a timestamp tag: a running task then never changes underneath you,
 and you decide when to move to a newer image. The available tags are listed on the
 [package page](https://github.com/haslingerm/leocloud-devbox/pkgs/container/leocloud-devbox).
@@ -157,7 +157,7 @@ Pick an image tag from the package page and a task name (lowercase letters, digi
 
 ```bash
 TASK=foo
-IMAGE=ghcr.io/haslingerm/leocloud-devbox:20261127-1750   # use a current tag
+IMAGE=ghcr.io/haslingerm/leocloud-devbox:20261127-1654   # use a current tag
 ```
 
 **Start** a task and wait until its pod is ready (the first pull of the ~2.5 GB image takes a while):
